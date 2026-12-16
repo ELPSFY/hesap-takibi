@@ -89,7 +89,7 @@ function kimlikDogrulamaEkraniniAyarla(mod) {
   var yeniKurulum = mod === "setup";
   $("kilitBaslik").textContent = yeniKurulum ? "Verini şifrele" : "Hesabım";
   $("kilitAciklama").textContent = yeniKurulum
-    ? "Verilerin bu cihazda parolanla şifrelenecek. En az 12 karakter kullan."
+    ? "Verilerin bu cihazda parolanla şifrelenecek. En az 4 karakter kullan; daha uzun parola daha güvenlidir."
     : "Şifreli verini açmak için parolanı gir.";
   $("kilitTekrar").hidden = !yeniKurulum;
   $("kilitDevam").textContent = yeniKurulum ? "Şifrelemeyi başlat" : "Kilidi aç";
@@ -123,8 +123,8 @@ async function kimlikDogrula() {
     hata.textContent = "Bu tarayıcı güvenli şifrelemeyi desteklemiyor. Uygulamayı HTTPS veya localhost üzerinden aç.";
     return;
   }
-  if (kimlikDogrulamaModu === "setup" && parola.length < 12) {
-    hata.textContent = "Parola en az 12 karakter olmalı.";
+  if (kimlikDogrulamaModu === "setup" && parola.length < 4) {
+    hata.textContent = "Parola en az 4 karakter olmalı.";
     return;
   }
   if (kimlikDogrulamaModu === "setup" && parola !== $("kilitTekrar").value) {
@@ -573,8 +573,8 @@ $("kilitParola").addEventListener("keydown", function (e) {
 });
 $("parolaKaydet").onclick = async function () {
   var yeniParola = $("parolaYeni").value;
-  if (yeniParola.length < 12) {
-    $("ayarDurum").textContent = "Yeni parola en az 12 karakter olmalı.";
+  if (yeniParola.length < 4) {
+    $("ayarDurum").textContent = "Yeni parola en az 4 karakter olmalı.";
     return;
   }
   if (yeniParola !== $("parolaTekrar").value) {

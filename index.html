@@ -124,8 +124,8 @@
       <div class="kutu">
         <h2>Veri şifreleme</h2>
         <div class="form">
-          <input id="parolaYeni" type="password" autocomplete="new-password" placeholder="Yeni parola (en az 12 karakter)">
-          <input id="parolaTekrar" type="password" autocomplete="new-password" placeholder="Yeni parolayı tekrarla">
+          <input id="parolaYeni" type="password" autocomplete="new-password" minlength="4" placeholder="Yeni parola (en az 4 karakter)">
+          <input id="parolaTekrar" type="password" autocomplete="new-password" minlength="4" placeholder="Yeni parolayı tekrarla">
         </div>
         <button id="parolaKaydet" class="ana">Şifreleme parolasını değiştir</button>
         <div class="not">Kayıt bu cihazda AES-GCM ile şifrelenir. Parolanı unutursan veriyi açamazsın. İndirilen JSON yedekleri şifrelenmez; güvenli yerde sakla.</div>
@@ -138,8 +138,8 @@
     <div class="modal-kutu">
       <h2 id="kilitBaslik">Hesabım</h2>
       <div id="kilitAciklama" class="not"></div>
-      <input id="kilitParola" type="password" autocomplete="current-password" placeholder="Parola" autofocus>
-      <input id="kilitTekrar" type="password" autocomplete="new-password" placeholder="Parolayı tekrar gir" hidden>
+      <input id="kilitParola" type="password" autocomplete="current-password" minlength="4" placeholder="Parola" autofocus>
+      <input id="kilitTekrar" type="password" autocomplete="new-password" minlength="4" placeholder="Parolayı tekrar gir" hidden>
       <button id="kilitDevam" class="ana">Kilidi aç</button>
       <div id="kilitHata" class="not" role="alert"></div>
     </div>
