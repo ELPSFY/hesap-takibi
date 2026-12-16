@@ -1,9 +1,19 @@
-var KEY = "hesap-takip-v2";
+var KEY = "hesap-takip-v3";
+var LEGACY_KEY = "hesap-takip-v2";
+var LEGACY_KEY_V1 = "hesap-takip-v1";
+var KDF_ITERATIONS = 600000;
 var KATEGORILER = ["Market", "Yemek", "Fatura", "Ulaşım", "Eğlence", "Diğer", "Birikim"];
 var GUNLER = ["Pz", "Pt", "Sa", "Ça", "Pe", "Cu", "Ct"];
 var durum = { baslangic: 0, planlar: [], hareketler: [] };
 var tur = "gider";
 var donem = "ay";
+var sifrelemeAnahtari = null;
+var etkinTuz = null;
+var kayitSirasi = Promise.resolve();
+var eskiDurum = null;
+var kimlikDogrulamaModu = "setup";
+var metinKodlayici = new TextEncoder();
+var metinCozucu = new TextDecoder();
 
 function $(id) { return document.getElementById(id); }
 function el(tag, cls, text) {
@@ -18,29 +28,177 @@ function tarihStr(d) { return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-"
 function bugun() { return tarihStr(new Date()); }
 function yeniId() { return Date.now() + "" + Math.floor(Math.random() * 1000); }
 
-/* ---- Kayıt ---- */
-function yukle() {
-  try {
-    var v2 = localStorage.getItem(KEY);
-    if (v2) { durum = JSON.parse(v2); return; }
-    var v1 = localStorage.getItem("hesap-takip-v1");
-    if (v1) {
-      var eski = JSON.parse(v1);
-      durum.baslangic = eski.bakiye || 0;
-      (eski.giderler || []).forEach(function (g) {
-        var plan = { id: yeniId(), ad: g.ad, tutar: g.tutar, odendi: !!g.odendi };
-        durum.planlar.push(plan);
-        if (g.odendi) {
-          durum.hareketler.push({ id: yeniId(), tur: "gider", ad: g.ad, tutar: g.tutar,
-            kat: "Diğer", tarih: bugun(), planId: plan.id });
-        }
-      });
-      kaydet();
+/* ---- Şifreli yerel kayıt ---- */
+function baytKodla(baytlar) {
+  var ikili = "";
+  baytlar.forEach(function (b) { ikili += String.fromCharCode(b); });
+  return btoa(ikili);
+}
+function baytCoz(metin) {
+  var ikili = atob(metin), baytlar = new Uint8Array(ikili.length);
+  for (var i = 0; i < ikili.length; i++) baytlar[i] = ikili.charCodeAt(i);
+  return baytlar;
+}
+function yeniTuz() { return crypto.getRandomValues(new Uint8Array(16)); }
+async function anahtarTuretle(parola, tuz) {
+  var malzeme = await crypto.subtle.importKey(
+    "raw", metinKodlayici.encode(parola), "PBKDF2", false, ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: tuz, iterations: KDF_ITERATIONS, hash: "SHA-256" },
+    malzeme,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+async function sifreliKayitOlustur(metin, anahtar, tuz) {
+  var iv = crypto.getRandomValues(new Uint8Array(12));
+  var sifreli = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, anahtar, metinKodlayici.encode(metin));
+  return {
+    version: 3,
+    kdf: "PBKDF2-SHA-256",
+    iterations: KDF_ITERATIONS,
+    salt: baytKodla(tuz),
+    iv: baytKodla(iv),
+    data: baytKodla(new Uint8Array(sifreli))
+  };
+}
+function durumuDogrula(deger) {
+  if (!deger || typeof deger !== "object" || !Array.isArray(deger.hareketler)) {
+    throw new Error("Kayıt biçimi geçersiz.");
+  }
+  deger.planlar = Array.isArray(deger.planlar) ? deger.planlar : [];
+  delete deger.pin;
+  return deger;
+}
+function v1DurumunuDonustur(eski) {
+  var yeni = { baslangic: eski.bakiye || 0, planlar: [], hareketler: [] };
+  (eski.giderler || []).forEach(function (g) {
+    var plan = { id: yeniId(), ad: g.ad, tutar: g.tutar, odendi: !!g.odendi };
+    yeni.planlar.push(plan);
+    if (g.odendi) {
+      yeni.hareketler.push({ id: yeniId(), tur: "gider", ad: g.ad, tutar: g.tutar,
+        kat: "Diğer", tarih: bugun(), planId: plan.id });
     }
-  } catch (e) {}
+  });
+  return yeni;
+}
+function kimlikDogrulamaEkraniniAyarla(mod) {
+  kimlikDogrulamaModu = mod;
+  var yeniKurulum = mod === "setup";
+  $("kilitBaslik").textContent = yeniKurulum ? "Verini şifrele" : "Hesabım";
+  $("kilitAciklama").textContent = yeniKurulum
+    ? "Verilerin bu cihazda parolanla şifrelenecek. En az 12 karakter kullan."
+    : "Şifreli verini açmak için parolanı gir.";
+  $("kilitTekrar").hidden = !yeniKurulum;
+  $("kilitDevam").textContent = yeniKurulum ? "Şifrelemeyi başlat" : "Kilidi aç";
+  $("kilitParola").autocomplete = yeniKurulum ? "new-password" : "current-password";
+}
+async function sifreliDurumuAc(kayit, parola) {
+  if (kayit.version !== 3 || kayit.kdf !== "PBKDF2-SHA-256" || kayit.iterations !== KDF_ITERATIONS) {
+    throw new Error("Şifreli kayıt biçimi desteklenmiyor.");
+  }
+  var tuz = baytCoz(kayit.salt);
+  var anahtar = await anahtarTuretle(parola, tuz);
+  var acik = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: baytCoz(kayit.iv) }, anahtar, baytCoz(kayit.data)
+  );
+  return { durum: durumuDogrula(JSON.parse(metinCozucu.decode(acik))), anahtar: anahtar, tuz: tuz };
+}
+function uygulamayiBaslat() {
+  varsayilan();
+  $("kilit").hidden = true;
+  $("baslangic").value = durum.baslangic || "";
+  turSec("gider");
+  tekrarUygula();
+  ciz();
+  if (!durum.gelir && !durum.gelirSorduldu) gelirSor();
+}
+async function kimlikDogrula() {
+  var parola = $("kilitParola").value;
+  var hata = $("kilitHata");
+  hata.textContent = "";
+  if (!crypto.subtle) {
+    hata.textContent = "Bu tarayıcı güvenli şifrelemeyi desteklemiyor. Uygulamayı HTTPS veya localhost üzerinden aç.";
+    return;
+  }
+  if (kimlikDogrulamaModu === "setup" && parola.length < 12) {
+    hata.textContent = "Parola en az 12 karakter olmalı.";
+    return;
+  }
+  if (kimlikDogrulamaModu === "setup" && parola !== $("kilitTekrar").value) {
+    hata.textContent = "Parolalar eşleşmiyor.";
+    return;
+  }
+  $("kilitDevam").disabled = true;
+  try {
+    if (kimlikDogrulamaModu === "setup") {
+      durum = durumuDogrula(eskiDurum);
+      varsayilan();
+      etkinTuz = yeniTuz();
+      sifrelemeAnahtari = await anahtarTuretle(parola, etkinTuz);
+      var yeniKayit = await sifreliKayitOlustur(JSON.stringify(durum), sifrelemeAnahtari, etkinTuz);
+      localStorage.setItem(KEY, JSON.stringify(yeniKayit));
+      localStorage.removeItem(LEGACY_KEY);
+      localStorage.removeItem(LEGACY_KEY_V1);
+    } else {
+      var mevcut = JSON.parse(localStorage.getItem(KEY));
+      var acilmis = await sifreliDurumuAc(mevcut, parola);
+      durum = acilmis.durum;
+      sifrelemeAnahtari = acilmis.anahtar;
+      etkinTuz = acilmis.tuz;
+    }
+    $("kilitParola").value = "";
+    $("kilitTekrar").value = "";
+    uygulamayiBaslat();
+  } catch (e) {
+    console.error(e);
+    hata.textContent = kimlikDogrulamaModu === "setup"
+      ? "Şifreleme başlatılamadı; veriler eski kayıtta korundu. Tarayıcı depolama alanını kontrol edip tekrar dene."
+      : "Parola yanlış olabilir veya kayıt hasarlı. Yedekten geri yükleyebilirsin.";
+  } finally {
+    $("kilitDevam").disabled = false;
+  }
+}
+function kimlikEkraniniBaslat() {
+  try {
+    var sakli = localStorage.getItem(KEY);
+    if (sakli) {
+      var kayit = JSON.parse(sakli);
+      if (kayit.version !== 3) throw new Error("Kayıt biçimi geçersiz.");
+      kimlikDogrulamaEkraniniAyarla("unlock");
+    } else {
+      var v2 = localStorage.getItem(LEGACY_KEY);
+      var v1 = localStorage.getItem(LEGACY_KEY_V1);
+      eskiDurum = v2 ? durumuDogrula(JSON.parse(v2)) : v1 ? v1DurumunuDonustur(JSON.parse(v1))
+        : { baslangic: 0, planlar: [], hareketler: [] };
+      kimlikDogrulamaEkraniniAyarla("setup");
+    }
+    $("kilit").hidden = false;
+  } catch (e) {
+    console.error(e);
+    $("kilitBaslik").textContent = "Kayıt açılamadı";
+    $("kilitAciklama").textContent = "Yerel kayıt bozuk veya tarayıcı depolamasına erişilemiyor. Yedeğin varsa uygulama açıldıktan sonra geri yükleyebilirsin.";
+    $("kilitDevam").disabled = true;
+    $("kilitHata").textContent = "Mevcut kayıt korunuyor; uygulama yeni veriyle üzerine yazmayacak.";
+    $("kilit").hidden = false;
+  }
 }
 function kaydet() {
-  try { localStorage.setItem(KEY, JSON.stringify(durum)); } catch (e) {}
+  if (!sifrelemeAnahtari || !etkinTuz) {
+    $("ayarDurum").textContent = "Kayıt kilitli; değişiklik kaydedilmedi.";
+    return;
+  }
+  var anlikVeri = JSON.stringify(durum);
+  kayitSirasi = kayitSirasi.then(async function () {
+    var kayit = await sifreliKayitOlustur(anlikVeri, sifrelemeAnahtari, etkinTuz);
+    localStorage.setItem(KEY, JSON.stringify(kayit));
+    $("ayarDurum").textContent = "Şifreli kayıt kaydedildi.";
+  }).catch(function (e) {
+    console.error(e);
+    $("ayarDurum").textContent = "Kayıt şifrelenemedi veya depolanamadı. Yedek alıp tekrar dene.";
+  });
 }
 
 /* ---- Hesaplar ---- */
@@ -357,15 +515,7 @@ $("gelirGec").onclick = function () {
 };
 $("gelirDegistir").onclick = gelirSor;
 
-yukle();
-varsayilan();
-tekrarUygula();
-$("baslangic").value = durum.baslangic || "";
-turSec("gider");
-ciz();
-if (!durum.gelir && !durum.gelirSorduldu) gelirSor();
-
-/* ---- Hedef, tekrar, arama, yedek, PIN ---- */
+/* ---- Hedef, tekrar, arama ve yedek ---- */
 $("hedefBtn").onclick = function () {
   var ad = prompt("Ne için biriktiriyorsun?", durum.hedef ? durum.hedef.ad : "");
   if (!ad) return;
@@ -408,7 +558,7 @@ $("geriYukle").onchange = function (e) {
     try {
       var v = JSON.parse(r.result);
       if (!Array.isArray(v.hareketler)) throw 0;
-      durum = v; varsayilan(); kaydet();
+      durum = durumuDogrula(v); varsayilan(); kaydet();
       $("baslangic").value = durum.baslangic || "";
       ciz();
       $("ayarDurum").textContent = "Yedek yüklendi.";
@@ -417,17 +567,46 @@ $("geriYukle").onchange = function (e) {
   r.readAsText(f);
 };
 
-$("pinKaydet").onclick = function () {
-  var v = $("pinGiris").value;
-  if (!/^\d{4}$/.test(v)) { $("ayarDurum").textContent = "PIN 4 rakam olmalı."; return; }
-  durum.pin = v; kaydet(); $("pinGiris").value = "";
-  $("ayarDurum").textContent = "PIN kaydedildi.";
+$("kilitDevam").onclick = kimlikDogrula;
+$("kilitParola").addEventListener("keydown", function (e) {
+  if (e.key === "Enter") kimlikDogrula();
+});
+$("parolaKaydet").onclick = async function () {
+  var yeniParola = $("parolaYeni").value;
+  if (yeniParola.length < 12) {
+    $("ayarDurum").textContent = "Yeni parola en az 12 karakter olmalı.";
+    return;
+  }
+  if (yeniParola !== $("parolaTekrar").value) {
+    $("ayarDurum").textContent = "Yeni parola alanları eşleşmiyor.";
+    return;
+  }
+  $("parolaKaydet").disabled = true;
+  try {
+    var parolaBasarili = false;
+    var parolaIslemi = kayitSirasi.then(async function () {
+      var yeniTuzDegeri = yeniTuz();
+      var yeniAnahtar = await anahtarTuretle(yeniParola, yeniTuzDegeri);
+      var yeniKayit = await sifreliKayitOlustur(JSON.stringify(durum), yeniAnahtar, yeniTuzDegeri);
+      localStorage.setItem(KEY, JSON.stringify(yeniKayit));
+      sifrelemeAnahtari = yeniAnahtar;
+      etkinTuz = yeniTuzDegeri;
+      parolaBasarili = true;
+    });
+    kayitSirasi = parolaIslemi.catch(function (e) {
+      console.error(e);
+      $("ayarDurum").textContent = "Parola değiştirilemedi. Mevcut şifreli kayıt korunuyor.";
+    });
+    await kayitSirasi;
+    if (!parolaBasarili) return;
+    $("parolaYeni").value = "";
+    $("parolaTekrar").value = "";
+    $("ayarDurum").textContent = "Parola değiştirildi; yerel kayıt yeni parolayla şifrelendi.";
+  } catch (e) {
+    console.error(e);
+    $("ayarDurum").textContent = "Parola değiştirilemedi. Mevcut şifreli kayıt korunuyor.";
+  } finally {
+    $("parolaKaydet").disabled = false;
+  }
 };
-$("pinKaldir").onclick = function () {
-  delete durum.pin; kaydet();
-  $("ayarDurum").textContent = "PIN kaldırıldı.";
-};
-$("kilitGiris").oninput = function () {
-  if (this.value === durum.pin) { this.value = ""; $("kilit").hidden = true; }
-};
-if (durum.pin) $("kilit").hidden = false;
+kimlikEkraniniBaslat();

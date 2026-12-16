@@ -6,8 +6,8 @@
 <title>Hesabım</title>
 <meta name="theme-color" content="#0c0f14">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-192.svg">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -122,16 +122,28 @@
         <div class="not">Veriler bu cihazın tarayıcısında durur. Düzenli yedek al.</div>
       </div>
       <div class="kutu">
-        <h2>PIN kilidi</h2>
-        <div class="form"><input id="pinGiris" type="password" inputmode="numeric" maxlength="4" placeholder="4 haneli PIN"><button id="pinKaydet">Kaydet</button></div>
-        <button id="pinKaldir" class="sil">PIN'i kaldır</button>
-        <div class="not">Basit bir ekran kilidi, veriyi şifrelemez.</div>
+        <h2>Veri şifreleme</h2>
+        <div class="form">
+          <input id="parolaYeni" type="password" autocomplete="new-password" placeholder="Yeni parola (en az 12 karakter)">
+          <input id="parolaTekrar" type="password" autocomplete="new-password" placeholder="Yeni parolayı tekrarla">
+        </div>
+        <button id="parolaKaydet" class="ana">Şifreleme parolasını değiştir</button>
+        <div class="not">Kayıt bu cihazda AES-GCM ile şifrelenir. Parolanı unutursan veriyi açamazsın. İndirilen JSON yedekleri şifrelenmez; güvenli yerde sakla.</div>
       </div>
       <div class="not" id="ayarDurum"></div>
     </section>
   </main>
 
-  <div id="kilit" class="modal kilit" hidden><div class="modal-kutu"><h2>Hesabım</h2><input id="kilitGiris" type="password" inputmode="numeric" maxlength="4" placeholder="PIN"></div></div>
+  <div id="kilit" class="modal kilit">
+    <div class="modal-kutu">
+      <h2 id="kilitBaslik">Hesabım</h2>
+      <div id="kilitAciklama" class="not"></div>
+      <input id="kilitParola" type="password" autocomplete="current-password" placeholder="Parola" autofocus>
+      <input id="kilitTekrar" type="password" autocomplete="new-password" placeholder="Parolayı tekrar gir" hidden>
+      <button id="kilitDevam" class="ana">Kilidi aç</button>
+      <div id="kilitHata" class="not" role="alert"></div>
+    </div>
+  </div>
 
   <div id="gelirModal" class="modal" hidden>
     <div class="modal-kutu">

@@ -54,3 +54,5 @@ li input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--alti
 .modal{position:fixed;inset:0;background:rgba(5,7,10,.7);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px;z-index:10}
 .modal[hidden]{display:none}.kilit{z-index:20;background:rgba(8,10,14,.96)}
 .modal-kutu{background:var(--kart);border:1px solid var(--cizgi);border-radius:20px;padding:22px;width:100%;max-width:380px}
+.modal-kutu input+input{margin-top:8px}.modal-kutu button:disabled{opacity:.6;cursor:wait}
+.modal-kutu [role=alert]{color:var(--kirmizi)}
