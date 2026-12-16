@@ -17,7 +17,7 @@ Uygulamayı GitHub Pages gibi HTTPS üzerinden veya `localhost` üzerinde aç. W
 - JSON yedekleme ve geri yükleme
 - Parola tabanlı yerel veri şifreleme
 
-Uygulama verileri AES-GCM ile şifreler; anahtar, paroladan PBKDF2-SHA-256 kullanılarak türetilir. Şifreli kayıt tarayıcının `localStorage` alanında tutulur ve parola depolanmaz. En az 12 karakterli, tahmin edilmesi zor bir parola kullan.
+Uygulama verileri AES-GCM ile şifreler; anahtar, paroladan PBKDF2-SHA-256 kullanılarak türetilir. Şifreli kayıt tarayıcının `localStorage` alanında tutulur ve parola depolanmaz. En az 4 karakter kabul edilir; 4 karakterli parolalar zayıftır, bu yüzden daha uzun ve tahmin edilmesi zor bir parola kullan.
 
 Parolanı unutursan şifreli kayıt geri açılamaz. Düzenli yedek al; indirilen JSON yedekleri şifrelenmemiş düz metindir ve güvenli yerde saklanmalıdır. Şifreleme, cihazın veya tarayıcının ele geçirilmesine, kötü amaçlı eklentilere ya da uygulama açıkken çalışan zararlı yazılımlara karşı koruma sağlamaz.
 
